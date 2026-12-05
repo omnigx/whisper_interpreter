@@ -3,7 +3,7 @@
   "version": "0.6.2",
   "description": "Real-time dictation & AI-assisted translation for simultaneous interpreters",
   "main": "./out/main/index.js",
-  "author": "whisper-interpreter",
+  "author": "Omnigx <omnigx@outlook.com>",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -61,6 +61,12 @@
         "dir",
         "nsis"
       ]
-    }
+    },
+    "copyright": "Copyright © 2026 Omnigx"
+  },
+  "homepage": "https://github.com/omnigx/whisper_interpreter",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omnigx/whisper_interpreter.git"
   }
 }
