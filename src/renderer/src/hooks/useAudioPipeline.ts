@@ -756,17 +756,20 @@ export function useAudioPipeline(): {
           if (dictMode !== 'off' && dict && Object.keys(dict).length > 0) {
             const applyFn = dictMode === 'fuzzy' ? applySpeechDictFuzzy : applySpeechDict
             const { text: corrected, corrections } = applyFn(text, dict)
-            if (corrections.length > 0) {
+            // from===to 的自映射命中是空转（exact 模式下加载 target-only 清单），
+            // 不记日志不计数——12-09 实测曾产出 213 条幻影"纠正"掩盖零效果
+            const real = corrections.filter((c) => c.from !== c.to)
+            if (real.length > 0) {
               logSessionEvent({
                 module: 'SYS',
                 model_name: 'speech-dict',
-                content: corrections.map((c) => `${c.from}→${c.to}`).join(', '),
+                content: real.map((c) => `${c.from}→${c.to}`).join(', '),
                 source_text: text.slice(0, 50),
                 reason: 'stt_dict_applied',
                 dict_mode: dictMode
               })
-              text = corrected
             }
+            if (corrected !== text) text = corrected
           }
         }
         // ---- 句中伪影句号清理 ----
@@ -786,35 +789,45 @@ export function useAudioPipeline(): {
             text = cleaned
           }
         }
-        // ---- 外语单字拦截（上下文语言先验）----
-        // SenseVoice 偶发把中文语气音节误识为假名/谚文单字（lang_tag 同步错，
-        // ja/yue）。判据用文字系统（确定性）而非 lang_tag（错识来源）：
-        // ≤2 字非汉字非拉丁字符 + 近期上文以中文为主（≥4 条且至多 1 条非 zh）
-        // → 整段静默丢弃（不入转写、不送翻——原 junk 过滤只在送翻层拦，
-        // 转写区仍显示垃圾）。真实英文缩写（拉丁）与中文短答（汉字）不在
-        // 拦截范围；先验不足 4 条不启用；被拦条目不回灌先验。
+        // ---- 空闲噪声碎片拦截（12-09 实测扩展）----
+        // 背景：音乐/空闲时 SenseVoice 对噪声幻觉出碎片——纯标点（"." "。"）、
+        // 拉丁单字母（"I." "O."）、假名/谚文单字，且 lang_tag 随机（ja/yue/ko）。
+        // 判据用文字系统（确定性）而非 lang_tag（错识来源）。
+        // ① 纯标点（去标点后为空）：无条件丢弃——零信息量，无语境依赖
+        // ② ≤2 字非汉字：需近期上文以中文为主（≥4 条且至多 1 条非 zh）才丢
+        //    （含拉丁单字母；真实英文缩写 ≥2 字母不在此列）
+        // 中文短答（汉字）不在拦截范围；先验不足不启用②；被拦条目不回灌先验。
         {
           const core = text
             .normalize('NFKC')
             .replace(/[\s\p{P}\p{S}]+/gu, '')
-          if (
-            core.length > 0 &&
-            core.length <= 2 &&
-            !/[一-鿿]/.test(core) &&
-            !/[A-Za-z0-9]/.test(core)
-          ) {
+          const zhPriorOk = (): boolean => {
             const cutoff = Date.now() - 300_000
             const recent = recentLangsRef.current.filter((r) => r.at >= cutoff)
             const zh = recent.filter((r) => r.lang === 'zh').length
-            if (recent.length >= 4 && zh >= recent.length - 1) {
-              logSessionEvent({
-                module: 'SYS',
-                model_name: '',
-                content: `外语单字拦截: ${text}`,
-                reason: 'foreign_singleton_dropped'
-              })
-              return
-            }
+            return recent.length >= 4 && zh >= recent.length - 1
+          }
+          if (core.length === 0) {
+            logSessionEvent({
+              module: 'SYS',
+              model_name: '',
+              content: `纯标点碎片丢弃: ${text}`,
+              reason: 'punct_fragment_dropped'
+            })
+            return
+          }
+          if (
+            core.length <= 2 &&
+            !/[一-鿿]/.test(core) &&
+            zhPriorOk()
+          ) {
+            logSessionEvent({
+              module: 'SYS',
+              model_name: '',
+              content: `外语单字拦截: ${text}`,
+              reason: 'foreign_singleton_dropped'
+            })
+            return
           }
         }
         if (langDiagCountRef.current < 3) {

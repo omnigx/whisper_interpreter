@@ -132,7 +132,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   windowMode: 'full',
   ollamaModels: [],
   speechDict: {},
-  speechDictMode: 'exact',
+  speechDictMode: 'fuzzy', // 默认模糊：target-only 清单的主用例；exact 为显式降级
   speechDictSource: null,
   micSilent: false,
   sttEngineLaunching: false,

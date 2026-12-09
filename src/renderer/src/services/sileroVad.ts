@@ -5,6 +5,24 @@ import { createEnergyVad } from './audioCapture'
 const FRAME_SAMPLES = 512 // Silero v5
 const SAMPLE_RATE = 16000
 
+/**
+ * 打包态静态资产基址：native 加载器（wasm/worklet）与 fetch 均改指
+ * app.asar.unpacked 镜像（asarUnpack 已含 out/renderer/{ort,vad}/**）。
+ * dev（http）维持站点根。
+ */
+function assetBase(): string {
+  if (
+    window.location.protocol === 'file:' &&
+    window.location.href.includes('/app.asar/')
+  ) {
+    return `${window.location.href.slice(
+      0,
+      window.location.href.indexOf('/app.asar/')
+    )}/app.asar.unpacked/out/renderer`
+  }
+  return window.location.origin
+}
+
 export type { VadEngine }
 
 export interface SileroVadOptions {
@@ -58,7 +76,9 @@ class SileroV5Session {
   }
 
   static async create(modelUrl: string): Promise<SileroV5Session> {
-    ort.env.wasm.wasmPaths = `${window.location.origin}/ort/`
+    // ORT wasm 无法从 asar 内加载（与 AudioWorklet 同族的 native-loader 限制，
+    // 12-09 实战根因：打包版静默回退 energy VAD＝滞回/mid-band/标点切句全灭）。
+    ort.env.wasm.wasmPaths = `${assetBase()}/ort/`
     ort.env.wasm.numThreads = 1
     // NOTE: ort.env.wasm.proxy = true 在 vite+electron 下 worker 通信不通
     // （推理全挂、看门狗循环重建 = 548191f 的回归），已回退主线程执行
@@ -111,7 +131,7 @@ export async function createSileroVadAsync(
   const minSpeechMs = options.minSpeechMs ?? 250
 
   try {
-    const modelUrl = `${window.location.origin}/vad/silero_vad_v5.onnx`
+    const modelUrl = `${assetBase()}/vad/silero_vad_v5.onnx`
     let model = await SileroV5Session.create(modelUrl)
 
     // ---- First-inference warmup ----

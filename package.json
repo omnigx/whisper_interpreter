@@ -1,6 +1,6 @@
 {
   "name": "whisper-interpreter",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Real-time dictation & AI-assisted translation for simultaneous interpreters",
   "main": "./out/main/index.js",
   "author": "Omnigx <omnigx@outlook.com>",
@@ -48,6 +48,7 @@
     ],
     "asarUnpack": [
       "out/renderer/pcm-capture-processor.js",
+      "out/renderer/ort/**",
       "out/renderer/vad/**"
     ],
     "extraResources": [

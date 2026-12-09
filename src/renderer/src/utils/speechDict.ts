@@ -98,9 +98,16 @@ export function applySpeechDictFuzzy(
   const consumed = new Array<boolean>(chars.length).fill(false)
   let anyMatch = false
 
+  // 非汉字 key（英文名词等）单列：拼音对齐不适用，主循环后全字替换——
+  // 保证 fuzzy 是 exact 的真超集（fuzzy 默认模式的前提）
+  const nonCjkPairs: Array<[string, string]> = []
+
   for (const [from, to] of Object.entries(entries)) {
     const keyPinyins = toPinyinArray(from)
-    if (keyPinyins.length !== Array.from(from).length) continue // non-CJK key, skip fuzzy
+    if (keyPinyins.length !== Array.from(from).length) {
+      if (from !== to) nonCjkPairs.push([from, to])
+      continue
+    }
     const keyLen = keyPinyins.length
 
     for (let i = 0; i <= chars.length - keyLen; i++) {
@@ -125,6 +132,16 @@ export function applySpeechDictFuzzy(
     }
   }
 
+  let out = anyMatch ? replaced.join('') : text
+  // 非汉字 key 的全字替换（在拼音结果之上二次应用）
+  for (const [from, to] of nonCjkPairs) {
+    if (out.includes(from)) {
+      out = out.split(from).join(to)
+      corrections.push({ from, to })
+      anyMatch = true
+    }
+  }
+
   if (!anyMatch) return { text, corrections: [] }
-  return { text: replaced.join(''), corrections }
+  return { text: out, corrections }
 }
