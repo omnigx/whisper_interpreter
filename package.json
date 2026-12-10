@@ -1,6 +1,6 @@
 {
   "name": "whisper-interpreter",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Real-time dictation & AI-assisted translation for simultaneous interpreters",
   "main": "./out/main/index.js",
   "author": "Omnigx <omnigx@outlook.com>",

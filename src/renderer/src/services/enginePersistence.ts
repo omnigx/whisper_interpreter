@@ -9,6 +9,7 @@ import {
 } from '@shared/types'
 import { useAppStore } from '../stores/appStore'
 import { hydrateApiKeysFromSecureStore } from './secureApiKeys'
+import { armAudioPersistence, bootAudioConfig } from './audioPersistence'
 
 const ENGINE_SAVE_KEY = 'whisper-engine-snapshot-v1'
 
@@ -146,9 +147,11 @@ export function isEngineBootSettled(): boolean {
 export async function bootEngineConfig(): Promise<void> {
   try {
     restoreEngineConfig()
+    bootAudioConfig() // 上次音频链状态（增益/停顿/上限/输入源），先于落盘武装
     await hydrateApiKeysFromSecureStore()
     await bootRecordingConfig()
   } finally {
+    armAudioPersistence() // 恢复完成后武装：之后任何音频链变更防抖落盘
     engineBootSettled = true
   }
 }

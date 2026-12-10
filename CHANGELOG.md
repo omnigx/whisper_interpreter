@@ -1,5 +1,71 @@
 # Changelog
 
+## v0.6.4 (2026-12-11)
+
+English segmentation unblocked (12-10 en→zh post-mortem) + audio-chain
+settings persist across launches (12-11 field report). /
+英文断句解锁（12-10 英→中场复盘）＋音频链设置跨启动持久化（12-11 实战）。
+
+### Fixes / 修复
+
+- **English period joins the sentence-end class — single-sourced** — the
+  class now lives in one place (`punctHelpers.SENT_END_RE_SRC`) and feeds all
+  call sites: probe-gate counting, trailing-punct detection, strategy-B
+  split, and cap-tail re-joining (previously four independent literals — the
+  root cause of the blind spot). Decimal dots (digit.digit) are excluded by
+  definition: not a sentence end, and inside the dangling-word stripper they
+  would corrupt numbers ("变成3.5" → "变成35"). A period with a non-digit on
+  either side still counts ("we have 3. Next"). Abbreviation periods
+  (U.S., e.g.) remain ungated — no mis-cut observed in the field so far. /
+  **英文句号进入句末类，单一字义源**——字符类收敛到一处
+  （`punctHelpers.SENT_END_RE_SRC`），供探测门槛计数、尾标点判定、策略 B
+  拆分、撞顶尾巴并回共用（此前四处独立字面量＝盲区根因）。小数点
+  （数字.数字）定义排除：非句末，且进入悬垂清理会篡改数字（"变成3.5"→
+  "变成35"）；任一侧非数字仍计句末（"we have 3. Next"）。缩写句点
+  （U.S.、e.g.）暂不设防——实战尚未见误切。
+
+- **Per-language interior-sentence gate** — the probe gate drops to ≥1
+  interior sentence end when the probe text is Latin-dominant (script-based
+  detection, immune to LID errors); Chinese keeps ≥2. SenseVoice English
+  places `.` only at true sentence ends (no breath-pause artifacts), so a
+  single interior period already proves the first sentence closed. Strategy B
+  gets the same branch, with split minimums scaled for character density
+  (en head ≥8 / rest ≥12 chars; zh 6/8 unchanged). /
+  **内部句末门槛按语言分支**——探测文本为拉丁字母主导时门槛降为 ≥1（脚本
+  判定，免疫 LID 错误），中文维持 ≥2。SenseVoice 英文只在真句末放句号
+  （无气口伪影），单个内部句末即证首句完结。策略 B 同步分支，拆分最小
+  长度按字符密度放宽（英文首句 ≥8 / 剩余 ≥12 字符；中文 6/8 不变）。
+
+- **Cap-tail re-joining works for English** — the 15 s-cap continuation merge
+  (case B: a sentence-end punct within 15 chars of the next segment's start
+  merges back into the cut segment) now recognizes English periods; English
+  cap cuts previously never re-joined. /
+  **撞顶尾巴并回对英文生效**——15s 撞顶后续段并回（情形B：新段开头
+  ≤15 字内首个句末标点划归前句重译）现在识别英文句号；此前英文撞顶段
+  从不并回。
+
+- **Audio-chain settings persist** — 12-11 field report: the day's source
+  needed 8× gain (the slider ceiling) all session; at the venue the analog
+  level was audibly low even to the ear and had to be boosted at the mixing
+  desk (noise floor rising with it) — an analog-side low level, not a gain
+  ceiling deficiency, so the 8× cap stays. But gain reset to 1.0 at every
+  launch: the opening paragraphs were lost while the level was re-discovered
+  live. Gain, silence slider, 15 s cap, and input source now boot from the
+  last session's values (localStorage snapshot, same pattern as the engine
+  snapshot; debounce 800 ms on change; recording settings stay in
+  config.json). /
+  **音频链设置持久化**——12-11 实战：当天音源需 8× 增益（滑杆上限）且
+  全场稳定；现场人耳听感已明显偏小、须在调音台端加音量（噪音同步抬
+  升）——模拟端低电平，非增益上限不足，8× 上限维持。但增益每次启动
+  重置 1.0：开场段落在电平重新发现期间丢失。增益、断句停顿、15s 上限、
+  输入源现在从上次会话值冷启动（localStorage 快照，与引擎快照同模式；
+  变更防抖 800ms 落盘；录音设置仍在 config.json）。
+
+Cut diagnostics now tag which language gate fired (`punct_cut_diag …
+lang=en|zh`, strategy-B content prefix `en/zh`) for field read-outs. /
+切割诊断日志标注触发的语言门槛（`punct_cut_diag … lang=en|zh`、策略 B
+内容前缀），供实战复盘。
+
 ## v0.6.3 (2026-12-09)
 
 Field-hardened after the 12-09 meeting (3.5 h, release build). Three fixes,

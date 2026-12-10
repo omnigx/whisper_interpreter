@@ -22,7 +22,15 @@ import {
 } from '../services/translationDirection'
 import { detectLanguage } from '../utils/detectLanguage'
 import { applySpeechDict, applySpeechDictFuzzy } from '../utils/speechDict'
-import { stripDanglingPunct, endsDangling } from '../utils/punctHelpers'
+import { stripDanglingPunct, endsDangling, SENT_END_RE_SRC } from '../utils/punctHelpers'
+
+// 句末标点判定三形态（单一字义源 punctHelpers）：计数（探测门槛/策略 B）、
+// 尾标点判定、首个句末定位。小数点（两侧数字）不计句末。
+const SENT_END_RE = new RegExp(SENT_END_RE_SRC, 'g')
+const SENT_END_AT_END_RE = new RegExp(`(?:${SENT_END_RE_SRC})$`)
+const SENT_END_FIRST_RE = new RegExp(SENT_END_RE_SRC)
+// 撞顶尾巴合并（情形B）：新段开头 ≤15 字内的首个句末标点＝前句补完
+const CAP_TAIL_RE = new RegExp(`^[\\s\\S]{2,15}?(?:${SENT_END_RE_SRC})`)
 
 /**
  * Detect a Chinese<->English sentence-level language switch inside one text.
@@ -607,7 +615,6 @@ export function useAudioPipeline(): {
       // 早切。确认窗口复用"断句停顿"滑块值（快语速短确认更激进、慢速长确认
       // 更保守，一个旋钮一种语义）；探测间隔取 min(滑块值, 800ms) 防检测滞后。
       // 仅本地 utterance 引擎支持（probeUtterance 存在），其余引擎静默关闭。
-      const SENT_END_RE = /[。！？!?]/g
       let punctCandAt = 0 // 首次见到可切证据的时刻；0 = 无候选
       let probeBusy = false
       let probeTimer: number | null = null
@@ -629,11 +636,16 @@ export function useAudioPipeline(): {
         // SenseVoice 对截断音频会在末尾强打一个句号（尾标点伪影），
         // 若把它计入则门槛退化为单句号即切（00:40 场"973计划"事故）。
         // 内部 ≥2 个句末标点 = 前两句确已完结、话还在继续，断点才可信。
+        // 英文例外降为 ≥1：SenseVoice 英文只在真句末放 .，无气口伪影，
+        // 单个内部句末即可信——12-10 英→中场 81% 段仅 1 个句末标点，
+        // ≥2 门槛＋正则缺英文句号＝标点切句对英文全盲，长段全数撞顶。
+        // 判据＝脚本判定（detectLanguage），免疫 LID 错误。
         const ends = t.match(SENT_END_RE)
-        const interiorPuncts = ends ? ends.length - (/[。！？!?]$/.test(t) ? 1 : 0) : 0
-        // 句尾悬垂判据（词表与伪影清理共享，punctHelpers）
+        const interiorPuncts = ends ? ends.length - (SENT_END_AT_END_RE.test(t) ? 1 : 0) : 0
+        const enProbe = detectLanguage(t) === 'en'
+        // 句尾悬垂判据（词表与伪影清理共享，punctHelpers；词表全中文，英文天然不命中）
         const eligible =
-          interiorPuncts >= 2 && t.length >= 10 && !endsDangling(t)
+          interiorPuncts >= (enProbe ? 1 : 2) && t.length >= 10 && !endsDangling(t)
         if (eligible) {
           const now = performance.now()
           if (punctCandAt === 0) punctCandAt = now
@@ -645,7 +657,7 @@ export function useAudioPipeline(): {
             logSessionEvent({
               module: 'SYS',
               model_name: 'punct-cut',
-              content: `candidate age ${confirmMs}ms · slider=${useAppStore.getState().settings.audio.vadSilenceMs}ms · interior=${interiorPuncts} len=${t.length}`,
+              content: `candidate age ${confirmMs}ms · slider=${useAppStore.getState().settings.audio.vadSilenceMs}ms · interior=${interiorPuncts} len=${t.length} lang=${enProbe ? 'en' : 'zh'}`,
               reason: 'punct_cut_diag',
               vad_silence_ms: useAppStore.getState().settings.audio.vadSilenceMs
             })
@@ -899,9 +911,9 @@ export function useAudioPipeline(): {
             runTranslate(merged, ctx.sourceId)
             return
           }
-          // 情形B：后段开头的首个句读（≤15字内出现。！？）是前句的补完
+          // 情形B：后段开头的首个句读（≤15字内出现句末标点）是前句的补完
           //   → 句读前（含）划归前句重译，剩余部分作为新句继续
-          const m = /^[\s\S]{2,15}?[。！？!?]/.exec(text)
+          const m = CAP_TAIL_RE.exec(text)
           if (m) {
             const head = m[0]
             const rest = text.slice(head.length).trim()
@@ -1020,14 +1032,19 @@ export function useAudioPipeline(): {
         // STT 返回的段可能含多个句号（SenseVoice 按声学停顿标点，非语义完结）。
         // 策略 B：只在第一个句末标点处拆分——首句立即送翻（延迟收益最大），
         // 剩余整块送翻（防换气句号误判导致语义碎片化）。
+        // 英文门槛 ≥1（句号只在真句末，单个即证首句完结）；中文维持 ≥2。
         // 后续可升级为 A（保守最短长度）/ C（激进全拆）或用户可配置。
-        const punctCount = (text.match(/[。！？!?]/g) || []).length
-        if (punctCount >= 2) {
-          const firstEnd = text.search(/[。！？!?]/)
+        const punctCount = (text.match(SENT_END_RE) || []).length
+        const enText = detectLanguage(text) === 'en'
+        if (punctCount >= (enText ? 1 : 2)) {
+          const firstEnd = text.search(SENT_END_FIRST_RE)
           const head = text.slice(0, firstEnd + 1).trim()
           const rest = text.slice(firstEnd + 1).trim()
-          // 首句 ≥6 字、剩余 ≥8 字才拆（防碎片）
-          if (head.length >= 6 && rest.length >= 8) {
+          // 首句/剩余最小长度防碎片：中文 6/8 字；英文按字符密度放宽
+          // （6 汉字 ≈ 12+ 英文字符；短首句信息量低，拆分收益不抵两次调用）
+          const minHead = enText ? 8 : 6
+          const minRest = enText ? 12 : 8
+          if (head.length >= minHead && rest.length >= minRest) {
             const headId = `${result.utteranceId}-s1`
             const restId = `${result.utteranceId}-s2`
             // 清除原段全文本条目（已被 -s1/-s2 拆分替代，防止界面重复显示）
@@ -1057,7 +1074,7 @@ export function useAudioPipeline(): {
             logSessionEvent({
               module: 'SYS',
               model_name: 'punct-split',
-              content: `strategy B: ${punctCount}句号 → 2句 (head=${head.length}字 rest=${rest.length}字)`,
+              content: `strategy B ${enText ? 'en' : 'zh'}: ${punctCount}句末 → 2句 (head=${head.length} rest=${rest.length})`,
               reason: 'punct_split_b'
             })
             return
