@@ -34,6 +34,8 @@ export interface SessionLogEntry {
   reason?: string
   /** SYS session-start snapshot: current sentence-break pause setting */
   vad_silence_ms?: number
+  /** SYS settings change: new gain value (`gain x → y` events) */
+  gain?: number
   /** SYS session-start snapshot: hard segment cap */
   max_sentence_ms?: number
   /** SYS session-start: paired recording file name (logs ↔ audio alignment) */

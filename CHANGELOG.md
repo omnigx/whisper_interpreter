@@ -53,13 +53,17 @@ settings persist across launches (12-11 field report). /
   live. Gain, silence slider, 15 s cap, and input source now boot from the
   last session's values (localStorage snapshot, same pattern as the engine
   snapshot; debounce 800 ms on change; recording settings stay in
-  config.json). /
+  config.json). Gain changes are now logged (`gain x → y`) like the other
+  audio setters — gain was the only live setter without a change log, which
+  forced field attribution to dig into the leveldb store. /
   **音频链设置持久化**——12-11 实战：当天音源需 8× 增益（滑杆上限）且
   全场稳定；现场人耳听感已明显偏小、须在调音台端加音量（噪音同步抬
   升）——模拟端低电平，非增益上限不足，8× 上限维持。但增益每次启动
   重置 1.0：开场段落在电平重新发现期间丢失。增益、断句停顿、15s 上限、
   输入源现在从上次会话值冷启动（localStorage 快照，与引擎快照同模式；
-  变更防抖 800ms 落盘；录音设置仍在 config.json）。
+  变更防抖 800ms 落盘；录音设置仍在 config.json）。增益变更现在落日志
+  （`gain x → y`），与其余音频 setter 对齐——此前 gain 是唯一不记变更
+  日志的 live setter，实战归因只能翻 leveldb 实物。
 
 Cut diagnostics now tag which language gate fired (`punct_cut_diag …
 lang=en|zh`, strategy-B content prefix `en/zh`) for field read-outs. /

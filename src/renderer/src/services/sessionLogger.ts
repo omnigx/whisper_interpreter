@@ -33,6 +33,9 @@ export function logSessionEvent(
     ...(typeof partial.vad_silence_ms === 'number' && Number.isFinite(partial.vad_silence_ms)
       ? { vad_silence_ms: partial.vad_silence_ms }
       : {}),
+    ...(typeof partial.gain === 'number' && Number.isFinite(partial.gain)
+      ? { gain: partial.gain }
+      : {}),
     ...(typeof partial.max_sentence_ms === 'number' && Number.isFinite(partial.max_sentence_ms)
       ? { max_sentence_ms: partial.max_sentence_ms }
       : {}),

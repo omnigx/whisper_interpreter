@@ -1395,8 +1395,18 @@ export function useAudioPipeline(): {
 
   const setGainLive = useCallback(
     (g: number) => {
+      const prev = useAppStore.getState().settings.audio.gain
+      if (g === prev) return
       setAudio({ gain: g })
       captureRef.current?.setGain(g)
+      // 与 setSilenceLive/setMaxSentenceLive 同款变更日志（此前 gain 是三个
+      // live setter 里唯一不落日志的，12-11 增益归因只能翻 leveldb 实物）
+      logSessionEvent({
+        module: 'SYS',
+        model_name: 'settings',
+        content: `gain ${prev} → ${g}`,
+        gain: g
+      })
     },
     [setAudio]
   )
